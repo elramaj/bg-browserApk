@@ -3,13 +3,26 @@
     <string name="app_name">BG Browser</string>
     <string name="url_hint">Cari atau ketik alamat</string>
     <string name="reload">Muat ulang</string>
+    <string name="home">Beranda</string>
     <string name="bg">BG</string>
     <string name="bg_on">Mode background aktif: audio tetap jalan saat layar mati</string>
     <string name="bg_off">Mode background mati</string>
+    <string name="shortcuts">Pintasan</string>
+    <string name="recent">Terakhir dibuka</string>
+    <string name="add">Tambah</string>
+    <string name="add_shortcut">Tambah pintasan</string>
+    <string name="shortcut_name">Nama</string>
+    <string name="save">Simpan</string>
+    <string name="cancel">Batal</string>
+    <string name="delete">Hapus</string>
+    <string name="delete_shortcut">Hapus pintasan \"%1$s\"?</string>
+    <string name="delete_recent">Hapus dari riwayat?</string>
     <string name="channel_name">Pemutaran di background</string>
     <string name="status_playing">Sedang diputar</string>
     <string name="status_paused">Dijeda</string>
     <string name="action_play">Putar</string>
     <string name="action_pause">Jeda</string>
     <string name="action_stop">Stop</string>
+    <string name="action_next">Berikutnya</string>
+    <string name="action_prev">Sebelumnya</string>
 </resources>

@@ -4,12 +4,15 @@ Browser Android sederhana (Kotlin) yang tetap memutar audio/video walaupun layar
 Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemakaian pribadi.
 
 ## Fitur
-- Address bar (ketik alamat atau kata kunci untuk dicari di Google) + tombol muat ulang
-- Saklar **BG**: kalau nyala, audio tetap jalan saat layar mati atau aplikasi diminimize
-- Notifikasi media (Putar/Jeda + Stop), juga muncul di lock screen
+- **Beranda**: pintasan situs (tambah lewat tombol +, tahan lama untuk hapus) + daftar "Terakhir dibuka"
+- **Address bar di bawah** (enak dipakai satu tangan): ketik alamat atau kata kunci untuk dicari di Google
+- **Tombol BG**: kalau nyala, audio tetap jalan saat layar mati atau aplikasi diminimize
+- **Mini player** di beranda: judul, thumbnail, progress, play/pause; ketuk untuk balik ke halaman
+- **Notifikasi media**: Sebelumnya / Putar-Jeda / Berikutnya / Stop + seek bar + thumbnail (juga di lock screen)
+- **Telepon masuk / aplikasi lain bunyi**: ditangani otomatis oleh WebView (Chromium)
+- **Earphone/Bluetooth**: play/pause/next/prev; pause otomatis saat earphone dicabut
 - Video bisa fullscreen
 - Bisa **Bagikan** link dari aplikasi YouTube ke BG Browser, atau "Buka dengan" BG Browser
-- Membuka lagi halaman terakhir yang dibuka
 
 ## Cara kerjanya
 | Bagian | File | Fungsi |
@@ -17,7 +20,9 @@ Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemak
 | WebView tidak dijeda | `MainActivity.kt` (`onPause`/`onStop`) | Saat mode BG aktif, `webView.onPause()` tidak dipanggil |
 | WebView "selalu kelihatan" | `BgWebView.kt` | Sinyal window tersembunyi ditahan, jadi Chromium tidak menganggap halaman hidden |
 | Trik JavaScript | `BgScript.kt` | `document.hidden` dipaksa `false` dan event `visibilitychange` diblok |
-| Foreground service | `PlaybackService.kt` | Supaya Android tidak membunuh aplikasi + notifikasi media |
+| Foreground service | `PlaybackService.kt` | Supaya Android tidak membunuh aplikasi + notifikasi media, audio focus, earphone |
+| Info media | `PlayerBridge.kt` + `BgScript.kt` | Membaca judul/thumbnail/next/prev dari Media Session situs |
+| Pintasan & riwayat | `BrowserStore.kt` | Disimpan di SharedPreferences (JSON) |
 | WakeLock + WifiLock | `PlaybackService.kt` | CPU & Wi-Fi tetap hidup, **hanya selama media diputar** (hemat baterai) |
 
 ## Build APK
@@ -36,7 +41,7 @@ Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemak
   Di Xiaomi, kunci juga aplikasinya di recent apps (ikon gembok).
 
 ## Catatan
-- Tombol Back di halaman pertama cuma meminimize aplikasi (audio tetap jalan). Untuk berhenti total,
+- Tombol Back di halaman pertama membuka beranda; Back di beranda meminimize aplikasi (audio tetap jalan). Untuk berhenti total,
   tekan **Stop** di notifikasi atau swipe aplikasinya dari recent apps.
 - Kalau YouTube mengubah kode webnya, trik di `BgScript.kt` mungkin perlu disesuaikan.
 - Hanya untuk pemakaian pribadi, jangan di-upload ke Play Store.

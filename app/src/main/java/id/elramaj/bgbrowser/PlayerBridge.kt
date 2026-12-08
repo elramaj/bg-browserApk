@@ -1,39 +1,160 @@
 package id.elramaj.bgbrowser
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import java.lang.ref.WeakReference
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 /**
- * Penghubung antara WebView (halaman web) dan PlaybackService (notifikasi).
+ * Penghubung antara WebView (halaman web), PlaybackService (notifikasi,
+ * lock screen, earphone/Bluetooth), dan mini player di MainActivity.
  */
 object PlayerBridge {
     private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
 
     var webViewRef: WeakReference<WebView>? = null
-    var isPlaying: Boolean = false
-        private set
-    var title: String = ""
+
+    var isPlaying = false
         private set
 
-    /** Dipanggil tiap status/judul berubah (dipakai service buat update notifikasi). */
-    var listener: (() -> Unit)? = null
+    // Info halaman
+    private var pageTitle = ""
+    private var pageUrl = ""
 
-    fun play() = runJs(BgScript.PLAY)
-    fun pause() = runJs(BgScript.PAUSE)
+    // Info dari Media Session situs (kalau situsnya menyediakan)
+    private var metaTitle = ""
+    private var metaArtist = ""
+    private var metaArt = ""
+
+    // Posisi pemutaran
+    var positionMs = 0L
+        private set
+    var durationMs = -1L
+        private set
+    var rate = 1f
+        private set
+    var positionUpdatedAt = 0L
+        private set
+
+    /** Thumbnail yang sudah di-download (dipakai notifikasi & mini player). */
+    var artwork: Bitmap? = null
+        private set
+    private var artworkFor: String? = null
+
+    /** Apakah halaman ini punya media yang pernah diputar. */
+    val hasMedia: Boolean
+        get() = isPlaying || positionUpdatedAt > 0
+
+    private val listeners = mutableSetOf<() -> Unit>()
+
+    /** Didaftarkan service (notifikasi) & activity (mini player). */
+    fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
+
+    val title: String
+        get() = metaTitle.ifBlank { pageTitle.removeSuffix(" - YouTube") }
+
+    val artist: String
+        get() = metaArtist.ifBlank {
+            runCatching { Uri.parse(pageUrl).host }.getOrNull()
+                ?.removePrefix("www.")?.removePrefix("m.").orEmpty()
+        }
+
+    val artworkUrl: String
+        get() = metaArt.ifBlank { youtubeThumb(pageUrl) }
+
+    // ------------------------------------------------------------- perintah
+
+    fun play() = runJs("window.__bg&&__bg.play()")
+    fun pause() = runJs("window.__bg&&__bg.pause()")
     fun toggle() = if (isPlaying) pause() else play()
+    fun next() = runJs("window.__bg&&__bg.next()")
+    fun previous() = runJs("window.__bg&&__bg.prev()")
+    fun seekTo(ms: Long) = runJs("window.__bg&&__bg.seek(${ms / 1000.0})")
+    fun setVolume(v: Float) = runJs("window.__bg&&__bg.volume($v)")
+
+    // ------------------------------------------------------------- update dari Activity
 
     fun updateTitle(newTitle: String?) {
-        title = newTitle.orEmpty()
-        listener?.invoke()
+        pageTitle = newTitle.orEmpty()
+        notifyChanged()
     }
 
-    private fun setPlaying(playing: Boolean) {
-        if (isPlaying == playing) return
-        isPlaying = playing
-        listener?.invoke()
+    fun updatePage(url: String) {
+        if (url == pageUrl) return
+        pageUrl = url
+        notifyChanged()
+    }
+
+    /** Dipanggil saat halaman baru dimuat penuh, biar judul/thumbnail lama nggak nyangkut. */
+    fun clearMetadata() {
+        metaTitle = ""; metaArtist = ""; metaArt = ""
+        positionMs = 0; durationMs = -1; positionUpdatedAt = 0
+        notifyChanged()
+    }
+
+    /** Posisi sekarang (diperkirakan dari laporan terakhir + waktu yang sudah lewat). */
+    fun currentPositionMs(): Long {
+        if (!isPlaying || positionUpdatedAt == 0L) return positionMs
+        val elapsed = SystemClock.elapsedRealtime() - positionUpdatedAt
+        val pos = positionMs + (elapsed * rate).toLong()
+        return if (durationMs > 0) pos.coerceAtMost(durationMs) else pos
+    }
+
+    // ------------------------------------------------------------- internal
+
+    private fun notifyChanged() {
+        ensureArtwork()
+        listeners.toList().forEach { it() }
+    }
+
+    private fun ensureArtwork() {
+        val url = artworkUrl
+        if (url == artworkFor) return
+        artworkFor = url
+        artwork = null
+        if (url.isBlank()) return
+
+        io.execute {
+            val bitmap = runCatching {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                }
+                conn.inputStream.use { BitmapFactory.decodeStream(it) }?.let { prepareArtwork(it, url) }
+            }.getOrNull()
+            main.post {
+                if (artworkFor == url && bitmap != null) {
+                    artwork = bitmap
+                    listeners.toList().forEach { it() }
+                }
+            }
+        }
+    }
+
+    private fun prepareArtwork(src: Bitmap, url: String): Bitmap {
+        // Thumbnail "hqdefault" YouTube ada garis hitam atas-bawah → potong jadi 16:9
+        var bmp = src
+        if (url.contains("i.ytimg.com") && url.contains("hqdefault")) {
+            val h = bmp.width * 9 / 16
+            if (h < bmp.height) bmp = Bitmap.createBitmap(bmp, 0, (bmp.height - h) / 2, bmp.width, h)
+        }
+        // Kecilkan biar hemat memori (maks 512px)
+        val max = 512
+        if (bmp.width > max || bmp.height > max) {
+            val scale = max.toFloat() / maxOf(bmp.width, bmp.height)
+            bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+        }
+        return bmp
     }
 
     private fun runJs(code: String) {
@@ -41,11 +162,51 @@ object PlayerBridge {
         main.post { wv.evaluateJavascript(code, null) }
     }
 
+    private fun youtubeThumb(url: String): String {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return ""
+        val host = uri.host ?: return ""
+        val id = runCatching {
+            when {
+                host.endsWith("youtu.be") -> uri.pathSegments.firstOrNull()
+                host.contains("youtube.com") -> uri.getQueryParameter("v")
+                    ?: uri.pathSegments.takeIf { it.size >= 2 && it[0] == "shorts" }?.get(1)
+                else -> null
+            }
+        }.getOrNull() ?: return ""
+        return "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+    }
+
     /** Object yang dipasang ke halaman dengan nama `BgBridge`. */
     class JsInterface {
         @JavascriptInterface
         fun onState(playing: Boolean) {
-            main.post { setPlaying(playing) }
+            main.post {
+                if (isPlaying != playing) {
+                    isPlaying = playing
+                    notifyChanged()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onPosition(position: Double, duration: Double, playbackRate: Double) {
+            main.post {
+                positionMs = (position * 1000).toLong()
+                durationMs = if (duration > 0) (duration * 1000).toLong() else -1L
+                rate = playbackRate.toFloat()
+                positionUpdatedAt = SystemClock.elapsedRealtime()
+                notifyChanged()
+            }
+        }
+
+        @JavascriptInterface
+        fun onMetadata(title: String?, artist: String?, artwork: String?) {
+            main.post {
+                metaTitle = title.orEmpty()
+                metaArtist = artist.orEmpty()
+                metaArt = artwork.orEmpty()
+                notifyChanged()
+            }
         }
     }
 }
