@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BG Browser</string>
+    <string name="url_hint">Cari atau ketik alamat</string>
+    <string name="reload">Muat ulang</string>
+    <string name="bg">BG</string>
+    <string name="bg_on">Mode background aktif: audio tetap jalan saat layar mati</string>
+    <string name="bg_off">Mode background mati</string>
+    <string name="channel_name">Pemutaran di background</string>
+    <string name="status_playing">Sedang diputar</string>
+    <string name="status_paused">Dijeda</string>
+    <string name="action_play">Putar</string>
+    <string name="action_pause">Jeda</string>
+    <string name="action_stop">Stop</string>
+</resources>
