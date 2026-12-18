@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BG Browser</string>
+    <string name="app_name">You2</string>
     <string name="url_hint">Cari atau ketik alamat</string>
     <string name="reload">Muat ulang</string>
     <string name="home">Beranda</string>

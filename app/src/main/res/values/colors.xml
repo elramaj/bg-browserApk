@@ -5,8 +5,8 @@
     <color name="field">#FF24272C</color>
     <color name="text">#FFE8EAED</color>
     <color name="text_dim">#FF9AA0A6</color>
-    <color name="accent">#FF5DCAA5</color>
-    <color name="accent_dark">#FF0F3B30</color>
-    <color name="accent_text">#FF9FE1CB</color>
-    <color name="logo_bg">#FF0F6E56</color>
+    <color name="accent">#FFD97757</color>
+    <color name="accent_dark">#FF3D2318</color>
+    <color name="accent_text">#FFF2B49B</color>
+    <color name="logo_bg">#FFD97757</color>
 </resources>

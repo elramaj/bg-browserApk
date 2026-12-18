@@ -979,7 +979,7 @@ class MainActivity : AppCompatActivity() {
             0xFF3A1E1E.toInt() to 0xFFFF6B5B.toInt(),
             0xFF2E2238.toInt() to 0xFFC9A7F5.toInt(),
             0xFF3A2A1A.toInt() to 0xFFF5B86B.toInt(),
-            0xFF0F3B30.toInt() to 0xFF5DCAA5.toInt(),
+            0xFF3D2318.toInt() to 0xFFD97757.toInt(),
             0xFF1A2A3A.toInt() to 0xFF85B7EB.toInt(),
             0xFF3A1E2C.toInt() to 0xFFED93B1.toInt(),
         )

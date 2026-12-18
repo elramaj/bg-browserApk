@@ -38,7 +38,7 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
-            <!-- Biar bisa "Bagikan" link (misal dari app YouTube) ke BG Browser -->
+            <!-- Biar bisa "Bagikan" link (misal dari app YouTube) ke You2 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

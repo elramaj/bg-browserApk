@@ -1,4 +1,4 @@
-# BG Browser
+# You2
 
 Browser Android sederhana (Kotlin) yang tetap memutar audio/video walaupun layar HP dimatikan.
 Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemakaian pribadi.
@@ -50,7 +50,7 @@ Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemak
 ## Setelah install
 - Izinkan **notifikasi** (Android 13+).
 - Izinkan **abaikan optimasi baterai** (diminta sekali waktu pertama buka).
-- Khusus HP **Xiaomi/Redmi/POCO, Oppo, Vivo, Realme, Infinix**: buka Pengaturan → Aplikasi → BG Browser,
+- Khusus HP **Xiaomi/Redmi/POCO, Oppo, Vivo, Realme, Infinix**: buka Pengaturan → Aplikasi → You2,
   lalu nyalakan **Autostart** dan set baterai ke **Tanpa batasan**.
   Di Xiaomi, kunci juga aplikasinya di recent apps (ikon gembok).
 
