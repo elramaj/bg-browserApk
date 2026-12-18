@@ -9,8 +9,10 @@ package id.elramaj.bgbrowser
  * 3. "Nyadap" Media Session API halaman (navigator.mediaSession): judul, artis,
  *    thumbnail, dan handler next/prev/seek yang dipasang situs (YouTube, YT Music,
  *    SoundCloud, dll.), biar bisa dipanggil dari notifikasi & earphone.
- * 4. Nyediain window.__bg = { play, pause, next, prev, seek, volume } buat dipanggil
- *    dari Kotlin.
+ * 4. Nyediain window.__bg = { play, pause, next, prev, seek, volume, quality, top }
+ *    buat dipanggil dari Kotlin.
+ * 5. Ngasih "kunci" per video (yt:<id>) + lapor posisi tiap 10 detik & saat video
+ *    selesai, buat fitur lanjut dari posisi terakhir dan antrean.
  */
 object BgScript {
     const val CODE = """
@@ -36,6 +38,19 @@ object BgScript {
 
   /* ---------- 2. Status & posisi media ---------- */
   var current = null;
+  /* Kunci unik per video, buat simpan posisi terakhir (yt:<id> atau host+path) */
+  function mediaKey() {
+    try {
+      var u = new URL(location.href);
+      var v = u.searchParams.get('v');
+      if (v) return 'yt:' + v;
+      var s = u.pathname.match(/^\/shorts\/([^\/?#]+)/);
+      if (s) return 'yt:' + s[1];
+      if (u.hostname.indexOf('youtu.be') >= 0) return 'yt:' + u.pathname.slice(1);
+      return u.hostname + u.pathname;
+    } catch (e) { return ''; }
+  }
+  function keyOf(m) { return (m && m.__bgKey) || mediaKey(); }
   function media() {
     if (current && current.isConnected) return current;
     var list = document.querySelectorAll('video,audio');
@@ -48,19 +63,47 @@ object BgScript {
   function reportPos() {
     var m = media(); if (!m) return;
     var d = m.duration; if (!isFinite(d)) d = -1;
-    try { if (bridge()) bridge().onPosition(m.currentTime || 0, d, m.playbackRate || 1); } catch (e) {}
+    try { if (bridge()) bridge().onPosition(m.currentTime || 0, d, m.playbackRate || 1, keyOf(m)); } catch (e) {}
+  }
+
+  /* Kualitas video YouTube (buat hemat kuota). 'auto' = biarkan YouTube yang atur */
+  var wantQuality = 'auto';
+  function applyQuality() {
+    var p = document.getElementById('movie_player');
+    if (!p) return;
+    try {
+      if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(wantQuality, wantQuality);
+      if (wantQuality !== 'auto' && p.setPlaybackQuality) p.setPlaybackQuality(wantQuality);
+    } catch (e) {}
   }
   function isMedia(t) { return t && (t.tagName === 'VIDEO' || t.tagName === 'AUDIO'); }
-  function onPlay(e) { if (isMedia(e.target)) current = e.target; reportState(true); reportPos(); }
+  function onPlay(e) {
+    if (isMedia(e.target)) current = e.target;
+    reportState(true); reportPos();
+    if (e.type === 'playing' && wantQuality !== 'auto') applyQuality();
+  }
   function onStop(e) { if (!current || e.target === current) { reportState(false); reportPos(); } }
+  function onEnded(e) {
+    if (current && e.target !== current) return;
+    reportState(false); reportPos();
+    try { if (bridge()) bridge().onEnded(keyOf(e.target)); } catch (x) {}
+  }
+  function onMeta(e) {
+    if (isMedia(e.target)) e.target.__bgKey = mediaKey();
+    if (wantQuality !== 'auto') applyQuality();
+    onPosEvent(e);
+  }
   function onPosEvent(e) { if (!current || e.target === current) reportPos(); }
   document.addEventListener('play', onPlay, true);
   document.addEventListener('playing', onPlay, true);
   document.addEventListener('pause', onStop, true);
-  document.addEventListener('ended', onStop, true);
-  ['seeked', 'durationchange', 'ratechange', 'loadedmetadata'].forEach(function (ev) {
+  document.addEventListener('ended', onEnded, true);
+  document.addEventListener('loadedmetadata', onMeta, true);
+  ['seeked', 'durationchange', 'ratechange'].forEach(function (ev) {
     document.addEventListener(ev, onPosEvent, true);
   });
+  /* Lapor posisi tiap 10 detik selama diputar (buat fitur lanjut dari posisi terakhir) */
+  setInterval(function () { var m = media(); if (m && !m.paused) reportPos(); }, 10000);
 
   /* ---------- 3. Sadap Media Session ---------- */
   var handlers = {};
@@ -153,7 +196,9 @@ object BgScript {
     },
     volume: function (v) {
       document.querySelectorAll('video,audio').forEach(function (m) { try { m.volume = v; } catch (e) {} });
-    }
+    },
+    quality: function (q) { wantQuality = q || 'auto'; applyQuality(); },
+    top: function () { try { window.scrollTo(0, 0); } catch (e) {} }
   };
 })();
 """

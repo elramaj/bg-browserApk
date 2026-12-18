@@ -56,6 +56,28 @@ object PlayerBridge {
 
     private val listeners = mutableSetOf<() -> Unit>()
 
+    // ------------------------------------------------------------- hook dari Activity
+
+    /** Penyimpanan posisi terakhir (diisi MainActivity). */
+    var store: BrowserStore? = null
+
+    /** Fitur "lanjut dari posisi terakhir" nyala/mati (dari Pengaturan). */
+    var resumeEnabled: () -> Boolean = { true }
+
+    /** Dipanggil saat video dilanjutkan dari posisi tersimpan (buat nampilin toast). */
+    var onResumed: ((Long) -> Unit)? = null
+
+    /** Dipanggil saat video benar-benar selesai (bukan iklan) → putar antrean. */
+    var onEnded: (() -> Unit)? = null
+
+    /** Putar item antrean berikutnya. Return false kalau antrean kosong. */
+    var queueNext: (() -> Boolean)? = null
+
+    /** Setelah membuka item antrean: putar otomatis begitu videonya siap. */
+    var autoplayPending = false
+
+    private var lastKey: String? = null
+
     /** Didaftarkan service (notifikasi) & activity (mini player). */
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
@@ -77,10 +99,18 @@ object PlayerBridge {
     fun play() = runJs("window.__bg&&__bg.play()")
     fun pause() = runJs("window.__bg&&__bg.pause()")
     fun toggle() = if (isPlaying) pause() else play()
-    fun next() = runJs("window.__bg&&__bg.next()")
+    /** Next: kalau ada antrean, putar antrean dulu; kalau kosong, "next"-nya situs. */
+    fun next() {
+        if (queueNext?.invoke() == true) return
+        runJs("window.__bg&&__bg.next()")
+    }
     fun previous() = runJs("window.__bg&&__bg.prev()")
     fun seekTo(ms: Long) = runJs("window.__bg&&__bg.seek(${ms / 1000.0})")
     fun setVolume(v: Float) = runJs("window.__bg&&__bg.volume($v)")
+
+    /** Kualitas YouTube: "tiny" (144p), "small" (240p), "medium" (360p), "auto". */
+    fun setQuality(q: String) = runJs("window.__bg&&__bg.quality('$q')")
+    fun scrollToTop() = runJs("window.__bg&&__bg.top()")
 
     // ------------------------------------------------------------- update dari Activity
 
@@ -99,6 +129,7 @@ object PlayerBridge {
     fun clearMetadata() {
         metaTitle = ""; metaArtist = ""; metaArt = ""
         positionMs = 0; durationMs = -1; positionUpdatedAt = 0
+        lastKey = null
         notifyChanged()
     }
 
@@ -111,6 +142,50 @@ object PlayerBridge {
     }
 
     // ------------------------------------------------------------- internal
+
+    /**
+     * Logika "lanjut dari posisi terakhir":
+     * - Video baru (kunci berubah) → kalau ada posisi tersimpan, lompat ke sana.
+     * - Selama diputar → simpan posisi (hanya video >= 5 menit, biar lagu nggak ikut).
+     */
+    private fun handlePosition(key: String) {
+        if (key.isBlank() || durationMs <= 0) return
+        val s = store ?: return
+
+        if (key != lastKey) {
+            lastKey = key
+            val hasTimeParam = Regex("[?&#]t=").containsMatchIn(pageUrl)
+            if (resumeEnabled() && positionMs < 5_000 && !hasTimeParam) {
+                val saved = s.getPosition(key)
+                if (saved != null && saved.positionMs > 0 &&
+                    kotlin.math.abs(saved.durationMs - durationMs) < 5_000
+                ) {
+                    seekTo(saved.positionMs)
+                    onResumed?.invoke(saved.positionMs)
+                }
+            }
+            if (autoplayPending && !isPlaying) play()
+            return
+        }
+
+        if (!resumeEnabled()) return
+        when {
+            durationMs < MIN_RESUME_DURATION -> Unit
+            positionMs >= durationMs - 30_000 -> s.clearPosition(key)
+            positionMs > 30_000 -> s.savePosition(key, positionMs, durationMs)
+        }
+    }
+
+    /** Video selesai. Iklan YouTube juga memicu "ended", jadi tunggu sebentar dulu. */
+    private fun handleEnded(key: String) {
+        if (key.isNotBlank()) store?.clearPosition(key)
+        val urlAtEnd = pageUrl
+        main.postDelayed({
+            // Masih di halaman yang sama & sudah muter lagi → itu iklan, bukan video selesai
+            if (pageUrl == urlAtEnd && isPlaying) return@postDelayed
+            onEnded?.invoke()
+        }, 1_500)
+    }
 
     private fun notifyChanged() {
         ensureArtwork()
@@ -176,11 +251,14 @@ object PlayerBridge {
         return "https://i.ytimg.com/vi/$id/hqdefault.jpg"
     }
 
+    private const val MIN_RESUME_DURATION = 5 * 60_000L
+
     /** Object yang dipasang ke halaman dengan nama `BgBridge`. */
     class JsInterface {
         @JavascriptInterface
         fun onState(playing: Boolean) {
             main.post {
+                if (playing) autoplayPending = false
                 if (isPlaying != playing) {
                     isPlaying = playing
                     notifyChanged()
@@ -189,14 +267,20 @@ object PlayerBridge {
         }
 
         @JavascriptInterface
-        fun onPosition(position: Double, duration: Double, playbackRate: Double) {
+        fun onPosition(position: Double, duration: Double, playbackRate: Double, key: String?) {
             main.post {
                 positionMs = (position * 1000).toLong()
                 durationMs = if (duration > 0) (duration * 1000).toLong() else -1L
                 rate = playbackRate.toFloat()
                 positionUpdatedAt = SystemClock.elapsedRealtime()
                 notifyChanged()
+                handlePosition(key.orEmpty())
             }
+        }
+
+        @JavascriptInterface
+        fun onEnded(key: String?) {
+            main.post { handleEnded(key.orEmpty()) }
         }
 
         @JavascriptInterface

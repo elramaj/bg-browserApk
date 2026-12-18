@@ -4,15 +4,27 @@ Browser Android sederhana (Kotlin) yang tetap memutar audio/video walaupun layar
 Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemakaian pribadi.
 
 ## Fitur
-- **Beranda**: pintasan situs (tambah lewat tombol +, tahan lama untuk hapus) + daftar "Terakhir dibuka"
-- **Address bar di bawah** (enak dipakai satu tangan): ketik alamat atau kata kunci untuk dicari di Google
+- **Beranda**: pintasan situs (tambah lewat tombol +, tahan lama untuk hapus), **Antrean**, dan "Terakhir dibuka"
+- **Address bar di bawah** (enak dipakai satu tangan) + tombol **⋮ menu**: Muat ulang, Tambah ke antrean,
+  Jadikan pintasan, Picture-in-Picture, Pengaturan
 - **Tombol BG**: kalau nyala, audio tetap jalan saat layar mati atau aplikasi diminimize
 - **Mini player** di beranda: judul, thumbnail, progress, play/pause; ketuk untuk balik ke halaman
 - **Notifikasi media**: Sebelumnya / Putar-Jeda / Berikutnya / Stop + seek bar + thumbnail (juga di lock screen)
-- **Telepon masuk / aplikasi lain bunyi**: ditangani otomatis oleh WebView (Chromium)
 - **Earphone/Bluetooth**: play/pause/next/prev; pause otomatis saat earphone dicabut
+- **Telepon masuk / aplikasi lain bunyi**: ditangani otomatis oleh WebView (Chromium)
+- **Hemat kuota** (YouTube): 144p saat layar mati, 240p di jendela PiP, 360p di data seluler, otomatis di Wi-Fi
+- **Lanjut dari posisi terakhir**: video ≥ 5 menit (podcast, dll.) otomatis lanjut dari menit terakhir
+- **Antrean "dengerin nanti"**: tambah dari menu ⋮ atau Bagikan link dari aplikasi YouTube; begitu video
+  selesai, otomatis lanjut ke antrean berikutnya. Tombol Berikutnya di notifikasi juga ikut antrean
+- **Picture-in-Picture**: video jadi jendela kecil (manual dari menu ⋮, atau otomatis saat keluar aplikasi)
 - Video bisa fullscreen
-- Bisa **Bagikan** link dari aplikasi YouTube ke BG Browser, atau "Buka dengan" BG Browser
+
+## Pengaturan (ikon ⚙ di beranda atau menu ⋮)
+| Opsi | Bawaan |
+|---|---|
+| Hemat kuota | Nyala |
+| Lanjutkan video dari posisi terakhir | Nyala |
+| Picture-in-Picture otomatis saat keluar aplikasi | Mati |
 
 ## Cara kerjanya
 | Bagian | File | Fungsi |
@@ -22,7 +34,9 @@ Contohnya, YouTube tetap bunyi setelah tombol power dipencet. Dibuat untuk pemak
 | Trik JavaScript | `BgScript.kt` | `document.hidden` dipaksa `false` dan event `visibilitychange` diblok |
 | Foreground service | `PlaybackService.kt` | Supaya Android tidak membunuh aplikasi + notifikasi media, audio focus, earphone |
 | Info media | `PlayerBridge.kt` + `BgScript.kt` | Membaca judul/thumbnail/next/prev dari Media Session situs |
-| Pintasan & riwayat | `BrowserStore.kt` | Disimpan di SharedPreferences (JSON) |
+| Pintasan, riwayat, antrean, posisi | `BrowserStore.kt` | Disimpan di SharedPreferences (JSON) |
+| Hemat kuota | `MainActivity.kt` (`applyQuality`) + `BgScript.kt` | Atur kualitas lewat API player YouTube |
+| Picture-in-Picture | `MainActivity.kt` | Jendela 16:9 + tombol prev/play/next |
 | WakeLock + WifiLock | `PlaybackService.kt` | CPU & Wi-Fi tetap hidup, **hanya selama media diputar** (hemat baterai) |
 
 ## Build APK
